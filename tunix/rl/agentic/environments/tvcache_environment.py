@@ -11,6 +11,7 @@ import threading
 import uuid
 
 from tunix.rl.agentic.environments.base_environment import BaseTaskEnv, EnvStepResult
+from tunix.rl.agentic.environments.parallel_insert import ParallelInsertExecutor
 from skyrl_integration.skyrl_sql import SqlToolCall, load_task, sandbox_for
 from tvclient import TvcacheToolExecutor
 
@@ -26,7 +27,8 @@ class TVCacheEnv(BaseTaskEnv):
     def __init__(self, task=None, *, task_path=None, tvcache_host='127.0.0.1',
                  tvcache_port=7878, max_steps=10, reward_fn=None,
                  operation_timeout=30.0, query_timeout=5.0, max_rows=10000,
-                 cache_namespace='', use_cache=True, grade_final_sql=False, **kwargs):
+                 cache_namespace='', use_cache=True, grade_final_sql=False,
+                 parallel_insert=False, **kwargs):
         config = dict(task or {})
         if task_path is None:
             task_path = config['task_path']
@@ -48,6 +50,7 @@ class TVCacheEnv(BaseTaskEnv):
         self.query_timeout, self.max_rows = query_timeout, max_rows
         self.cache_namespace = cache_namespace
         self.use_cache = use_cache
+        self.parallel_insert = parallel_insert
         self.grade_final_sql = grade_final_sql
         self._direct_sandbox = None
         self._grading = None
@@ -87,7 +90,8 @@ class TVCacheEnv(BaseTaskEnv):
             self._direct_sandbox = self._sandbox_class(task_name=self.task_id)
             await self._direct_sandbox.start()
             return
-        self._executor = TvcacheToolExecutor(
+        executor_class = ParallelInsertExecutor if self.parallel_insert else TvcacheToolExecutor
+        self._executor = executor_class(
             self._sandbox_class, SqlToolCall, task_id=self.task_id,
             host=self.host, port=self.port)
         await self._executor.__aenter__()
